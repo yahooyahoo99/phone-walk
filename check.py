@@ -1,12 +1,15 @@
 """Walks a new driver's way on a virtual phone and keeps a picture of every step."""
 import pathlib
 import re
+import shutil
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
 OUT = pathlib.Path('out')
 OUT.mkdir(exist_ok=True)
+LIVE = pathlib.Path('../live')
 URL = 'https://yahooyahoo99.github.io/download/'
 PKG = 'app.sabbaq.driver'
 NAME = '^سباق$|^Sabbaq$'
@@ -55,6 +58,24 @@ def shot(name):
     png = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
     (OUT / f'{count:02d}-{name}.png').write_bytes(png)
     say('SHOT', count, name, '|', ' / '.join(n['t'] for n in nodes() if n['t'])[:700])
+    live(f'{count:02d}-{name}.png')
+
+
+def live(name):
+    """Sends the picture out at once, so a wrong screen is seen while the phone still runs."""
+    if not LIVE.exists():
+        return
+    shutil.copy(OUT / name, LIVE / name)
+    shutil.copy(OUT / 'log.txt', LIVE / 'log.txt')
+    subprocess.run('git add -A && git commit -qm shot && git push -qf origin HEAD', shell=True, cwd=LIVE, timeout=60)
+
+
+def must(ok, what):
+    """A step that did not reach its screen ends the walk there."""
+    say('OK' if ok else 'STOP', what)
+    if not ok:
+        shot('stop')
+        sys.exit(1)
 
 
 def find(pattern, wait=15):
@@ -134,7 +155,7 @@ sh(f'am start -a android.intent.action.VIEW -d {URL} com.android.chrome')
 time.sleep(12)
 tap('شكرا$|No thanks', 6)
 shot('page')
-tap('تحميل سباق', 20)
+must(tap('تحميل سباق', 20), 'download button')
 shot('after-download-tap')
 STEPS = [('no-thanks', 'شكرا$|No thanks'), ('protect', '^قبول$|^Accept$'), ('anyway', 'على أي حال|anyway'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
          ('settings', '^الإعدادات$|^Settings$'), ('open', '^فتح$|^فتح الملف$|^Open$')]
@@ -161,16 +182,17 @@ time.sleep(5)
 shot('installed')
 say('INSTALLED', PKG in sh('pm list packages ' + PKG),
     sh(f'dumpsys package {PKG} | grep -E "versionName|installerPackageName|packageSource|primaryCpuAbi"'))
+must(PKG in sh('pm list packages ' + PKG), 'installed')
 if not tap('^فتح$|^Open$', 5):
     sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
 time.sleep(20)
 shot('sabbaq-open')
 say('RUNNING', sh('pidof ' + PKG).strip() or 'NO')
+must(sh('pidof ' + PKG).strip(), 'sabbaq running')
 say('CRASH', adb('logcat', '-d', '-b', 'crash')[-2500:])
 
 # 2. The refusal.
-if accessibility('a11y-first'):
-    switch()
+must(accessibility('a11y-first'), 'sabbaq in accessibility')
 shot('refused')
 tap('^حسنا$|^موافق$|^إغلاق$|^OK$|^Close$', 4)
 
@@ -188,7 +210,7 @@ if not tap('معلومات التطبيق|App info', 6):
 shot('app-info')
 tap('خيارات إضافية|المزيد|More options', 8)
 shot('three-dots')
-tap('السماح بالإعدادات|restricted settings', 6)
+must(tap('السماح بالإعدادات|restricted settings', 6), 'allow restricted settings')
 shot('allowed')
 
 # 4. The permission itself.
@@ -197,4 +219,6 @@ if accessibility('a11y-second'):
 shot('consent')
 tap('^السماح$|^سماح$|^Allow$', 6)
 shot('on')
-say('SERVICE', sh('settings get secure enabled_accessibility_services').strip())
+service = sh('settings get secure enabled_accessibility_services').strip()
+say('SERVICE', service)
+must(PKG in service, 'accessibility on')
