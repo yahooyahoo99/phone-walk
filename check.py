@@ -157,7 +157,7 @@ tap('شكرا$|No thanks', 6)
 shot('page')
 must(tap('تحميل سباق', 20), 'download button')
 shot('after-download-tap')
-STEPS = [('no-thanks', 'شكرا$|No thanks'), ('protect', '^قبول$|^Accept$'), ('anyway', 'على أي حال|anyway'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
+STEPS = [('no-thanks', 'شكرا$|No thanks'), ('protect', '^قبول$|^Accept$'), ('anyway', '^(التنزيل|تنزيل|التثبيت|تثبيت) على أي حال$|^(Download|Install) anyway$'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
          ('settings', '^الإعدادات$|^Settings$'), ('open', '^فتح$|^فتح الملف$|^Open$')]
 end = time.time() + 240
 while time.time() < end and PKG not in sh('pm list packages ' + PKG):
