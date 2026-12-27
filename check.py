@@ -1,0 +1,198 @@
+"""Walks a new driver's way on a virtual phone and keeps a picture of every step."""
+import pathlib
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+OUT = pathlib.Path('out')
+OUT.mkdir(exist_ok=True)
+URL = 'https://yahooyahoo99.github.io/download/'
+PKG = 'app.sabbaq.driver'
+NAME = '^سباق$|^Sabbaq$'
+MARKS = re.compile('[ً-ْ‎‏⁦-⁩]')
+count = 0
+
+
+def adb(*a, t=60):
+    try:
+        return subprocess.run(['adb', *a], capture_output=True, timeout=t).stdout.decode('utf-8', 'replace')
+    except subprocess.TimeoutExpired:
+        return ''
+
+
+def sh(c, t=60):
+    return adb('shell', c, t=t)
+
+
+def say(*a):
+    line = ' '.join(map(str, a))
+    print(line, flush=True)
+    with open(OUT / 'log.txt', 'a', encoding='utf-8') as f:
+        f.write(line + '\n')
+
+
+def nodes():
+    sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml')
+    try:
+        root = ET.fromstring(adb('exec-out', 'cat', '/sdcard/u.xml'))
+    except ET.ParseError:
+        return []
+    out = []
+    for n in root.iter('node'):
+        b = list(map(int, re.findall(r'-?\d+', n.get('bounds', '0'))))
+        if len(b) != 4:
+            continue
+        t = MARKS.sub('', n.get('text') or n.get('content-desc') or '').strip()
+        out.append(dict(t=t, x=(b[0] + b[2]) // 2, y=(b[1] + b[3]) // 2, cls=n.get('class', ''),
+                        on=n.get('checked') == 'true', ok=n.get('checkable') == 'true'))
+    return out
+
+
+def shot(name):
+    global count
+    count += 1
+    png = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
+    (OUT / f'{count:02d}-{name}.png').write_bytes(png)
+    say('SHOT', count, name, '|', ' / '.join(n['t'] for n in nodes() if n['t'])[:700])
+
+
+def find(pattern, wait=15):
+    end = time.time() + wait
+    while time.time() < end:
+        for n in nodes():
+            if n['t'] and re.search(pattern, n['t']):
+                return n
+        time.sleep(1)
+    return None
+
+
+def press(n, hold=False):
+    x, y = n['x'], n['y']
+    sh(f'input swipe {x} {y} {x} {y} 1100' if hold else f'input tap {x} {y}')
+
+
+def tap(pattern, wait=15, hold=False):
+    n = find(pattern, wait)
+    say('TAP', pattern, '->', n and n['t'])
+    if not n:
+        return False
+    press(n, hold)
+    time.sleep(3)
+    return True
+
+
+def switch(wait=8):
+    end = time.time() + wait
+    while time.time() < end:
+        s = [n for n in nodes() if n['ok'] or 'Switch' in n['cls']]
+        if s:
+            say('SWITCH was', s[0]['on'])
+            press(s[0])
+            time.sleep(3)
+            return True
+        time.sleep(1)
+    say('SWITCH none')
+    return False
+
+
+def accessibility(name):
+    sh('am force-stop com.android.settings; am start -a android.settings.ACCESSIBILITY_SETTINGS')
+    time.sleep(4)
+    for _ in range(4):
+        if find(NAME, 3):
+            break
+        sh('input swipe 540 1700 540 700 400')
+        time.sleep(1)
+    tap(NAME, 5)
+    shot(name)
+
+
+# Preparation: nothing of this belongs to the film.
+adb('root')
+time.sleep(4)
+adb('wait-for-device')
+sh('setprop persist.sys.locale ar-SA; settings put system system_locales ar-SA; setprop ctl.restart zygote')
+time.sleep(50)
+for _ in range(40):
+    if sh('getprop sys.boot_completed').strip() == '1' and 'launcher' in sh('dumpsys window | grep mCurrentFocus').lower():
+        break
+    time.sleep(3)
+sh('echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line')
+sh('am set-debug-app --persistent com.android.chrome')
+sh('settings put system screen_off_timeout 1800000; svc power stayon true')
+say('ANDROID', sh('getprop ro.build.version.release').strip(), sh('getprop persist.sys.locale').strip(),
+    sh('getprop ro.product.cpu.abilist').strip())
+say('CHROME', sh('dumpsys package com.android.chrome | grep versionName | head -1').strip())
+sh('input keyevent 3')
+time.sleep(3)
+shot('home')
+
+# 1. Download and install from Chrome.
+sh(f'am start -a android.intent.action.VIEW -d {URL} com.android.chrome')
+time.sleep(12)
+shot('page')
+tap('تحميل سباق', 20)
+shot('after-download-tap')
+STEPS = [('anyway', 'على أي حال|anyway'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
+         ('settings', '^الإعدادات$|^Settings$'), ('open', '^فتح$|^فتح الملف$|^Open$')]
+end = time.time() + 240
+while time.time() < end and PKG not in sh('pm list packages ' + PKG):
+    here = nodes()
+    if re.search('السماح من هذا المصدر|Allow from this source|السماح بالتثبيت', ' / '.join(n['t'] for n in here)):
+        shot('allow-source')
+        switch()
+        sh('input keyevent 4')
+        time.sleep(3)
+        shot('back-from-source')
+        continue
+    for name, p in STEPS:
+        hit = next((n for n in here if n['t'] and re.search(p, n['t'])), None)
+        if hit:
+            shot('before-' + name)
+            press(hit)
+            time.sleep(5)
+            break
+    else:
+        time.sleep(3)
+time.sleep(5)
+shot('installed')
+say('INSTALLED', PKG in sh('pm list packages ' + PKG),
+    sh(f'dumpsys package {PKG} | grep -E "versionName|installerPackageName|packageSource|primaryCpuAbi"'))
+if not tap('^فتح$|^Open$', 5):
+    sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
+time.sleep(20)
+shot('sabbaq-open')
+say('RUNNING', sh('pidof ' + PKG).strip() or 'NO')
+say('CRASH', adb('logcat', '-d', '-b', 'crash')[-2500:])
+
+# 2. The refusal.
+accessibility('a11y-first')
+switch()
+shot('refused')
+tap('^حسنا$|^موافق$|^إغلاق$|^OK$|^Close$', 4)
+
+# 3. The short way: hold the icon, App info, three dots, allow.
+sh('input keyevent 3')
+time.sleep(3)
+sh('input swipe 540 1900 540 500 300')
+time.sleep(3)
+shot('drawer')
+tap(NAME, 8, hold=True)
+shot('icon-held')
+if not tap('معلومات التطبيق|App info', 6):
+    sh(f'am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}')
+    time.sleep(4)
+shot('app-info')
+tap('خيارات إضافية|المزيد|More options', 8)
+shot('three-dots')
+tap('السماح بالإعدادات|restricted settings', 6)
+shot('allowed')
+
+# 4. The permission itself.
+accessibility('a11y-second')
+switch()
+shot('consent')
+tap('^السماح$|^سماح$|^Allow$', 6)
+shot('on')
+say('SERVICE', sh('settings get secure enabled_accessibility_services').strip())
