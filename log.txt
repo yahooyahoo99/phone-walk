@@ -1,0 +1,3 @@
+ANDROID 14 ar-SA x86_64,arm64-v8a
+CHROME versionName=113.0.5672.136
+SHOT 1 home | الأحد، ٢٧ ديسمبر / YouTube / صور / Gmail / الشاشة الرئيسية / Gmail / Chrome / الرسائل / الهاتف / بحث / تطبيق Google / بحث صوتي / عدسة Google
