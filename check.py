@@ -104,8 +104,9 @@ def accessibility(name):
             break
         sh('input swipe 540 1700 540 700 400')
         time.sleep(1)
-    tap(NAME, 5)
+    here = tap(NAME, 5)
     shot(name)
+    return here
 
 
 # Preparation: nothing of this belongs to the film.
@@ -131,10 +132,11 @@ shot('home')
 # 1. Download and install from Chrome.
 sh(f'am start -a android.intent.action.VIEW -d {URL} com.android.chrome')
 time.sleep(12)
+tap('شكرا$|No thanks', 6)
 shot('page')
 tap('تحميل سباق', 20)
 shot('after-download-tap')
-STEPS = [('anyway', 'على أي حال|anyway'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
+STEPS = [('no-thanks', 'شكرا$|No thanks'), ('protect', '^قبول$|^Accept$'), ('anyway', 'على أي حال|anyway'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
          ('settings', '^الإعدادات$|^Settings$'), ('open', '^فتح$|^فتح الملف$|^Open$')]
 end = time.time() + 240
 while time.time() < end and PKG not in sh('pm list packages ' + PKG):
@@ -167,8 +169,8 @@ say('RUNNING', sh('pidof ' + PKG).strip() or 'NO')
 say('CRASH', adb('logcat', '-d', '-b', 'crash')[-2500:])
 
 # 2. The refusal.
-accessibility('a11y-first')
-switch()
+if accessibility('a11y-first'):
+    switch()
 shot('refused')
 tap('^حسنا$|^موافق$|^إغلاق$|^OK$|^Close$', 4)
 
@@ -190,8 +192,8 @@ tap('السماح بالإعدادات|restricted settings', 6)
 shot('allowed')
 
 # 4. The permission itself.
-accessibility('a11y-second')
-switch()
+if accessibility('a11y-second'):
+    switch()
 shot('consent')
 tap('^السماح$|^سماح$|^Allow$', 6)
 shot('on')
