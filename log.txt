@@ -1,3 +1,5 @@
 ANDROID 15 ar-SA x86_64,arm64-v8a
 CHROME versionName=124.0.6367.219
 SHOT 1 home | نظرة سريعة / الأحد، ٢٧ ديسمبر / YouTube / صور Google / Gmail / الشاشة الرئيسية / Gmail / Chrome / الرسائل / الهاتف / بحث Google / تطبيق Google / بحث صوتي / عدسة Google
+TAP شكرا$|No thanks -> لا، شكرا
+SHOT 2 page | عرض الويب / فتح الصفحة الرئيسية / الاتصال بهذا الموقع الإلكتروني آمن / yahooyahoo99.github.io/download/ / التبديل بين علامات التبويب أو إغلاقها / تخصيص Google Chrome والتحكم فيه
