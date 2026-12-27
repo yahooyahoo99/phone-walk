@@ -47,7 +47,7 @@ def nodes():
         if len(b) != 4:
             continue
         t = MARKS.sub('', n.get('text') or n.get('content-desc') or '').strip()
-        out.append(dict(t=t, x=(b[0] + b[2]) // 2, y=(b[1] + b[3]) // 2, cls=n.get('class', ''),
+        out.append(dict(t=t, x=(b[0] + b[2]) // 2, y=(b[1] + b[3]) // 2, cls=n.get('class', ''), pkg=n.get('package', ''),
                         on=n.get('checked') == 'true', ok=n.get('checkable') == 'true'))
     return out
 
@@ -157,27 +157,39 @@ tap('شكرا$|No thanks', 6)
 shot('page')
 must(tap('تحميل سباق', 20), 'download button')
 shot('after-download-tap')
-STEPS = [('no-thanks', 'شكرا$|No thanks'), ('protect', '^قبول$|^Accept$'), ('anyway', '^(التنزيل|تنزيل|التثبيت|تثبيت) على أي حال$|^(Download|Install) anyway$'), ('install', '^تثبيت$|^Install$|^التثبيت$'),
-         ('settings', '^الإعدادات$|^Settings$'), ('open', '^فتح$|^فتح الملف$|^Open$')]
-end = time.time() + 240
+# Each question with the app that asks it: the download page itself speaks of «install» and «settings».
+CHROME, SYSTEM = 'chrome', 'packageinstaller|settings|gms|vending'
+STEPS = [('no-thanks', CHROME, 'شكرا$|No thanks'), ('anyway', CHROME, '^(التنزيل|تنزيل) على أي حال$|^(Download|Install) anyway$'),
+         ('open', CHROME, '^فتح$|^فتح الملف$|^Open$'), ('protect', SYSTEM, '^قبول$|^Accept$'),
+         ('details', SYSTEM, 'مزيد من التفاصيل|More details'), ('install-anyway', SYSTEM, '^(التثبيت|تثبيت) على أي حال$|^Install anyway$'),
+         ('settings', SYSTEM, '^الإعدادات$|^Settings$'), ('install', SYSTEM, '^تثبيت$|^التثبيت$|^Install$')]
+end = time.time() + 300
+idle = 0
 while time.time() < end and PKG not in sh('pm list packages ' + PKG):
     here = nodes()
-    if re.search('السماح من هذا المصدر|Allow from this source|السماح بالتثبيت', ' / '.join(n['t'] for n in here)):
+    if any('settings' in n['pkg'] and re.search('السماح من هذا المصدر|Allow from this source', n['t']) for n in here):
         shot('allow-source')
         switch()
         sh('input keyevent 4')
         time.sleep(3)
         shot('back-from-source')
         continue
-    for name, p in STEPS:
-        hit = next((n for n in here if n['t'] and re.search(p, n['t'])), None)
+    for name, app, p in STEPS:
+        hit = next((n for n in here if n['t'] and re.search(app, n['pkg']) and re.search(p, n['t'])), None)
         if hit:
             shot('before-' + name)
             press(hit)
             time.sleep(5)
+            idle = 0
             break
     else:
         time.sleep(3)
+        idle += 1
+        if idle % 6 == 0:
+            sh('cmd statusbar expand-notifications')
+            time.sleep(3)
+            shot('notifications')
+            tap('sabbaq-2', 4)
 time.sleep(5)
 shot('installed')
 say('INSTALLED', PKG in sh('pm list packages ' + PKG),
